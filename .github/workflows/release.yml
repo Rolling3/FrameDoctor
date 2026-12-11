@@ -1,0 +1,75 @@
+name: Release
+
+# Push the tag "beta" to build the Windows package, test it, attest where it
+# was built, and publish it as a GitHub pre-release with its SHA-256. The
+# release has no version number: the program reports itself as "beta". The tag
+# moves to each new beta, so a release that already exists gets the new files,
+# title and notes instead of a second release.
+on:
+  push:
+    tags: ["beta"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write  # create the release
+      id-token: write  # sign the build provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: "0.12.5"
+      - name: Install
+        run: uv sync --locked
+      - name: Test
+        run: uv run pytest -q
+      - name: Check the tag matches the release name
+        shell: pwsh
+        run: |
+          $name = (uv run python -c "import framedoctor; print(framedoctor.__version__)").Trim()
+          if ($name -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME does not match the release name $name" }
+      - name: Build
+        run: uv run pyinstaller packaging/framedoctor.spec --noconfirm --clean
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $out = & dist\FrameDoctor\framedoctor-cli.exe --version
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch $env:GITHUB_REF_NAME) { throw "unexpected: $out" }
+          & dist\FrameDoctor\framedoctor-cli.exe games
+          if ($LASTEXITCODE -ne 0) { throw "games failed" }
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "FrameDoctor-$env:GITHUB_REF_NAME-windows-x64.zip"
+          Copy-Item LICENSE, README.md dist\FrameDoctor\
+          Compress-Archive -Path dist\FrameDoctor -DestinationPath $name
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -Encoding ascii "$name.sha256"
+          "ZIP=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: ${{ env.ZIP }}
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $title = "FrameDoctor $env:GITHUB_REF_NAME"
+          gh release view $env:GITHUB_REF_NAME --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:GITHUB_REF_NAME $env:ZIP "$env:ZIP.sha256" --clobber
+            if ($LASTEXITCODE -ne 0) { throw "uploading the new files failed" }
+            gh release edit $env:GITHUB_REF_NAME --title $title --notes-file CHANGELOG.md --prerelease
+            if ($LASTEXITCODE -ne 0) { throw "updating the release failed" }
+          } else {
+            gh release create $env:GITHUB_REF_NAME $env:ZIP "$env:ZIP.sha256" --title $title --notes-file CHANGELOG.md --verify-tag --prerelease
+            if ($LASTEXITCODE -ne 0) { throw "creating the release failed" }
+          }

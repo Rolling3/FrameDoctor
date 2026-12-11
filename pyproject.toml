@@ -1,0 +1,36 @@
+[project]
+name = "framedoctor"
+version = "0.0.0"
+description = "Frame-time diagnosis and per-game settings profiles for Windows PC games, with a settings window in Arabic and English."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12.4"
+dependencies = [
+    "nvidia-ml-py>=13.615.71",
+    "psutil>=7.2.2",
+]
+
+[project.scripts]
+framedoctor = "framedoctor.presentation.cli:main"
+
+[project.gui-scripts]
+framedoctor-gui = "framedoctor.presentation.gui:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+filterwarnings = ["error"]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.15",
+    "pip-audit>=2.10.1",
+    "pyinstaller>=6.22.3",
+    "pytest>=9.2.0",
+]

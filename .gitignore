@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Capture sessions, the change log and downloaded tools stay local
+data/
+tools/
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# What the window keeps in its home when the home is this folder
+preferences.json
+preferences.lock
+custom_games.json
+custom_games.damaged*.json
+custom_games.lock
